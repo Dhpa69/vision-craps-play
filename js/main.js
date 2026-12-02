@@ -133,19 +133,40 @@ const feltBody = new CANNON.Body({ mass: 0, material: mFelt, shape: new CANNON.B
 feltBody.position.set(0, L.FELT_Y - 0.05, 0); world.addBody(feltBody);
 const wallBodies = [];
 const addWall = (hx, hz, x, z) => { const b = new CANNON.Body({ mass: 0, material: mWall, shape: new CANNON.Box(new CANNON.Vec3(hx, 0.4, hz)) }); b.position.set(x, L.FELT_Y + 0.4, z); world.addBody(b); wallBodies.push(b); return b; };
-addWall(L.HALF_X + 0.1, 0.05, 0, -L.HALF_Z - 0.05); addWall(L.HALF_X + 0.1, 0.05, 0, L.HALF_Z + 0.05);
-const backWall = addWall(0.05, L.HALF_Z, L.HALF_X + 0.05, 0); addWall(0.05, L.HALF_Z, -L.HALF_X - 0.05, 0);
+// Every wall except the shooter's own (near) side counts as "hitting the wall".
+const farWalls = new Set();
+farWalls.add(addWall(L.HALF_X + 0.1, 0.05, 0, -L.HALF_Z - 0.05)); const nearWall = addWall(L.HALF_X + 0.1, 0.05, 0, L.HALF_Z + 0.05);
+const backWall = addWall(0.05, L.HALF_Z, L.HALF_X + 0.05, 0); farWalls.add(backWall); farWalls.add(addWall(0.05, L.HALF_Z, -L.HALF_X - 0.05, 0));
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const b = new CANNON.Body({ mass: 0, material: mWall, shape: new CANNON.Box(new CANNON.Vec3(0.2, 0.4, 0.05)) });
-  b.position.set(sx * (L.HALF_X - 0.075), L.FELT_Y + 0.4, sz * (L.HALF_Z - 0.075)); b.quaternion.setFromEuler(0, sx * sz > 0 ? Math.PI / 4 : -Math.PI / 4, 0); world.addBody(b); }
+  b.position.set(sx * (L.HALF_X - 0.075), L.FELT_Y + 0.4, sz * (L.HALF_Z - 0.075)); b.quaternion.setFromEuler(0, sx * sz > 0 ? Math.PI / 4 : -Math.PI / 4, 0); world.addBody(b); farWalls.add(b); }
 const lid = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(L.HALF_X, 0.05, L.HALF_Z)) }); lid.position.set(0, L.FELT_Y + 0.85, 0); world.addBody(lid);
 const dice = [0, 1].map((i) => {
   const mesh = makeDie(); tableRoot.add(mesh);
   const body = new CANNON.Body({ mass: 0.012, material: mDie, shape: new CANNON.Box(new CANNON.Vec3(DIE / 2, DIE / 2, DIE / 2)), linearDamping: 0.08, angularDamping: 0.08 });
   body.sleepSpeedLimit = 0.02; body.allowSleep = true; world.addBody(body);
-  body.addEventListener('collide', (e) => { if (e.body === backWall) hitBackWall[i] = true; if (phase === 'rolling' && Math.abs(e.contact.getImpactVelocityAlongNormal()) > 0.6) sfx('dice'); });
+  body.addEventListener('collide', (e) => { if (farWalls.has(e.body) && (phase === 'rolling' || tracking)) { track.wall = true; if (e.body === backWall) track.back = true; } if (phase === 'rolling' && Math.abs(e.contact.getImpactVelocityAlongNormal()) > 0.6) sfx('dice'); });
   return { mesh, body };
 });
-const hitBackWall = [false, false];
+// Roll tracking (table-local coordinates, same frame as the physics walls, so moving/rotating the table can't break it)
+let tracking = false;
+const track = { wall: false, back: false, maxX: -9, minX: 9, minZ: 9, maxTravel: 0, sx: 0, sz: 0 };
+const NEAR = DIE * 1.5; const FAR_X = -L.HALF_X + 0.75 * (2 * L.HALF_X); // 75% of the table length
+const CLEAR_SHORT_X = -L.HALF_X + 0.6 * (2 * L.HALF_X); // under ~60% with no wall = clearly short
+function resetTrack() { Object.assign(track, { wall: false, back: false, maxX: -9, minX: 9, minZ: 9, maxTravel: 0, sx: dice[0].body.position.x, sz: dice[0].body.position.z }); }
+function trackDice() {
+  for (const { body } of dice) { const p = body.position;
+    track.maxX = Math.max(track.maxX, p.x); track.minX = Math.min(track.minX, p.x); track.minZ = Math.min(track.minZ, p.z);
+    track.maxTravel = Math.max(track.maxTravel, Math.hypot(p.x - track.sx, p.z - track.sz));
+    if (p.x > L.HALF_X - NEAR) { track.wall = true; track.back = true; }
+    if (p.x < -L.HALF_X + NEAR || p.z < -L.HALF_Z + NEAR) track.wall = true; }
+}
+// Only clearly short throws are "short"; they still count (casinos warn, they don't void).
+function classifyRoll() {
+  const onTable = dice.every(({ body }) => Math.abs(body.position.x) < L.HALF_X + 0.02 && Math.abs(body.position.z) < L.HALF_Z + 0.02 && body.position.y > L.FELT_Y - 0.05 && body.position.y < L.FELT_Y + 0.12);
+  // lenient: wall/rail proximity, past ~60% of the length, or a long travel (e.g. toward the dealers) all count
+  const far = track.wall || track.maxX > FAR_X || track.maxX > CLEAR_SHORT_X || track.maxTravel > 1.1;
+  return { onTable, short: !far, ...track };
+}
 const diceProxy = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); diceProxy.name = 'die';
 diceProxy.position.set(L.DICE_SPOT.x, L.FELT_Y + 0.02, L.DICE_SPOT.z); tableRoot.add(diceProxy);
 function setDiceAtSpot() {
@@ -174,7 +195,7 @@ let settleT = 0, rollT = 0;
 function throwDice(vel, angular, from) {
   if (phase !== 'betting' && phase !== 'holding') return false;
   if (pile) returnPile();
-  phase = 'rolling'; hitBackWall[0] = hitBackWall[1] = false; settleT = 0; rollT = 0;
+  phase = 'rolling'; settleT = 0; rollT = 0;
   dice.forEach(({ body }, i) => {
     body.type = CANNON.Body.DYNAMIC; body.wakeUp();
     if (from) body.position.set(from.x + (i ? 0.02 : -0.02), Math.max(from.y, L.FELT_Y + 0.03), from.z + (i ? 0.01 : -0.01));
@@ -182,6 +203,7 @@ function throwDice(vel, angular, from) {
     const a = angular || new THREE.Vector3((Math.random() - 0.5) * 50, (Math.random() - 0.5) * 50, (Math.random() - 0.5) * 50);
     body.angularVelocity.set(a.x + (Math.random() - 0.5) * 10, a.y, a.z + (Math.random() - 0.5) * 10);
   });
+  resetTrack();
   updateHud(); return true;
 }
 function autoRoll() {
@@ -190,7 +212,8 @@ function autoRoll() {
     new THREE.Vector3(L.DICE_SPOT.x, L.FELT_Y + 0.12, L.DICE_SPOT.z));
 }
 function stepDice(dt) {
-  world.step(1 / 120, dt, 8);
+  const n = Math.min(16, Math.max(1, Math.round(dt * 120)));
+  for (let k = 0; k < n; k++) { world.step(1 / 120); if (phase === 'rolling') trackDice(); }
   dice.forEach(({ mesh, body }) => { mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); });
   if (phase !== 'rolling') return;
   rollT += dt;
@@ -200,12 +223,9 @@ function stepDice(dt) {
 }
 async function onDiceSettled() {
   phase = 'resolving';
-  const crossed = dice.every(({ body }) => body.position.x > -0.25 && Math.abs(body.position.z) < L.HALF_Z + 0.01 && body.position.y < L.FELT_Y + 0.1);
-  const onTable = dice.every(({ body }) => body.position.y > L.FELT_Y - 0.05 && body.position.y < L.FELT_Y + 0.1);
-  if (!onTable || !crossed) {
-    say(!onTable ? 'Dice off the table. No roll.' : 'Too short, shooter. No roll. Hit the back wall.', 'stick');
-    await stickReturnDice(); phase = 'betting'; updateHud(); return;
-  }
+  const c = classifyRoll(); log('roll check', JSON.stringify({ short: c.short, wall: c.wall, back: c.back, maxX: +c.maxX.toFixed(2), travel: +c.maxTravel.toFixed(2), onTable: c.onTable }));
+  if (!c.onTable) { say('Dice off the table. No roll.', 'stick'); await stickReturnDice(); phase = 'betting'; updateHud(); return; }
+  if (c.short) { toast('Short throw. It counts, but aim for the far wall next time'); say('Little short, shooter. Hit the wall next time.', 'stick', true); }
   await resolveRoll(readDie(dice[0].body), readDie(dice[1].body));
 }
 
@@ -780,6 +800,27 @@ window.__craps = {
   addToPile, handleVoice, autoRoll, toggleMic,
   rollWith: async (d1, d2) => { if (phase !== 'betting') return false; phase = 'forced'; dice.forEach(({ body }, i) => { body.type = CANNON.Body.KINEMATIC; body.position.set(1.15 + i * 0.05, L.FELT_Y + DIE / 2, 0.05 * i); const q = quatForTop(i ? d2 : d1, i); body.quaternion.set(q.x, q.y, q.z, q.w); });
     await wait(0.1); if (readDie(dice[0].body) !== d1 || readDie(dice[1].body) !== d2) throw new Error('face mapping bad'); await resolveRoll(d1, d2); return true; },
+  // Throw like a hand would (world-space position + velocity through the same Grab code), simulate synchronously, classify.
+  stressThrows: (cases) => {
+    const out = [];
+    for (const cs of cases) {
+      phase = 'betting'; setDiceAtSpot();
+      const g = new Grab('stress');
+      const p0 = tableRoot.localToWorld(new THREE.Vector3(L.DICE_SPOT.x, L.FELT_Y + 0.12, L.DICE_SPOT.z));
+      const vw = new THREE.Vector3(...cs.localVel).applyQuaternion(tableRoot.getWorldQuaternion(new THREE.Quaternion())); // what a hand would do in the room
+      const p1 = p0.clone().addScaledVector(vw, 0.08);
+      g.start('dice', toLocal(p0)); g.move(toLocal(p1)); g.hist = [{ t: 0, p: toLocal(p0) }, { t: 80, p: toLocal(p1) }];
+      g.end(1.0);
+      if (phase !== 'rolling') { out.push({ ...cs, thrown: false }); continue; }
+      let st = 0, t = 0;
+      while (t < 10) { world.step(1 / 120); trackDice(); t += 1 / 120;
+        const still = dice.every(({ body }) => body.velocity.length() < 0.03 && body.angularVelocity.length() < 0.3); st = still ? st + 1 / 120 : 0; if (st > 0.4 && t > 0.5) break; }
+      const c = classifyRoll();
+      out.push({ ...cs, thrown: true, short: c.short, wall: c.wall, back: c.back, onTable: c.onTable, maxX: +c.maxX.toFixed(2), travel: +c.maxTravel.toFixed(2), faces: [readDie(dice[0].body), readDie(dice[1].body)], t: +t.toFixed(2) });
+    }
+    phase = 'betting'; setDiceAtSpot(); return out;
+  },
+  placeTable: (x, z, yawDeg) => { tableRoot.position.set(x, 0, z); tableRoot.rotation.set(0, 0, 0); tableRoot.updateMatrixWorld(); if (yawDeg) rotateTable(THREE.MathUtils.degToRad(yawDeg)); tableRoot.updateMatrixWorld(); return { x: tableRoot.position.x, z: tableRoot.position.z, yaw: tableRoot.rotation.y }; },
   slidePileTo: async (x, z) => { if (!pileMesh) return false; pilePos.set(x, L.FELT_Y, z); pileMesh.position.copy(pilePos); await onPileReleased(x, z); return true; },
   answer: (id) => { const b = document.querySelector(`#prompt .opts button[data-id="${id}"]`); if (b) b.click(); return !!b; },
   dragScreen: (sx, sy) => ({ sx, sy }),

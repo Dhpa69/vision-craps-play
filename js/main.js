@@ -364,7 +364,7 @@ function ask(title, options, sub = '') {
     const done = (v) => { confirmResolver = null; promptPanel.mesh.visible = false; $('#prompt').hidden = true; res(v); };
     confirmResolver = done;
     promptPanel.draw(title, sub ? [sub] : [], options.map((o) => ({ ...o, onClick: () => done(o.id) })));
-    promptPanel.mesh.visible = true;
+    promptPanel.mesh.visible = mode !== 'desktop'; // 3D prompt only in Vision Pro; the page shows its own
     const el = $('#prompt'); el.hidden = false; el.querySelector('h3').textContent = title; el.querySelector('p').textContent = sub;
     const box = el.querySelector('.opts'); box.innerHTML = '';
     options.forEach((o) => { const b = document.createElement('button'); b.textContent = o.label; if (o.color) b.style.background = o.color; b.onclick = () => done(o.id); b.dataset.id = o.id; box.appendChild(b); });
@@ -649,7 +649,7 @@ renderer.domElement.addEventListener('pointerup', () => {
   orbit.enabled = true;
   if (mouseGrab.kind === 'dice') {
     // mouse flicks are slow in table units: aim the toss along the flick and give it casino speed
-    const vv = mouseGrab.velocity(); log("flick", vv.x.toFixed(2), vv.y.toFixed(2), vv.z.toFixed(2), mouseGrab.hist.length); const lv = flickVelocity(vv);
+    const lv = flickVelocity(mouseGrab.velocity());
     if (!lv) { mouseGrab.kind = null; phase = 'betting'; setDiceAtSpot(); return toast('Drag the dice and flick toward the far wall (or tap Roll)'); }
     mouseGrab.hist = [{ t: 0, p: new THREE.Vector3() }, { t: 1000, p: lv }];
   }
@@ -730,7 +730,7 @@ const turnArrow = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 12), new TH
 function stepFx(dt, t) {
   for (let i = floaters.length - 1; i >= 0; i--) { const f = floaters[i]; f.t += dt; f.sp.position.y += dt * 0.09; f.sp.material.opacity = Math.max(0, 1 - f.t / 1.8); if (f.t > 1.8) { tableRoot.remove(f.sp); floaters.splice(i, 1); } }
   const myTurn = phase === 'betting' && !pile && !confirmResolver;
-  turnRing.visible = turnArrow.visible = myTurn; $('#turn').classList.toggle('show', myTurn && mode === 'desktop' && !guideOpen);
+  turnRing.visible = turnArrow.visible = myTurn; $('#turn').classList.toggle('show', myTurn && mode === 'desktop' && !guideOpen && $('#betpanel').hidden);
   if (myTurn) { const k = 1 + Math.sin(t / 220) * 0.15; turnRing.scale.set(k, 1, k); turnRing.position.set(L.DICE_SPOT.x, L.FELT_Y + 0.004, L.DICE_SPOT.z); turnArrow.position.set(L.DICE_SPOT.x, L.FELT_Y + 0.09 + Math.sin(t / 200) * 0.015, L.DICE_SPOT.z); }
   // aim arc preview while dice are held
   const g = activeDiceGrab(); if (g) { const v = g.velocity(); const lv = g === mouseGrab ? flickVelocity(v) : (v.length() > 0.5 ? v.clone().multiplyScalar(1.15) : null); const p0 = dice[0].mesh.position.clone(); showArc(lv ? p0 : null, lv || new THREE.Vector3()); } else showArc(null);
@@ -778,7 +778,7 @@ say('', 'stick');
 window.__craps = {
   game, get phase() { return phase; }, get pile() { return pile; }, get mode() { return mode; }, set speed(v) { speed = v; }, get history() { return history; }, get lastRoll() { return lastRoll; },
   addToPile, handleVoice, autoRoll, toggleMic,
-  rollWith: async (d1, d2) => { if (phase !== 'betting') return false; phase = 'rolling'; dice.forEach(({ body }, i) => { body.type = CANNON.Body.KINEMATIC; body.position.set(1.15 + i * 0.05, L.FELT_Y + DIE / 2, 0.05 * i); const q = quatForTop(i ? d2 : d1, i); body.quaternion.set(q.x, q.y, q.z, q.w); });
+  rollWith: async (d1, d2) => { if (phase !== 'betting') return false; phase = 'forced'; dice.forEach(({ body }, i) => { body.type = CANNON.Body.KINEMATIC; body.position.set(1.15 + i * 0.05, L.FELT_Y + DIE / 2, 0.05 * i); const q = quatForTop(i ? d2 : d1, i); body.quaternion.set(q.x, q.y, q.z, q.w); });
     await wait(0.1); if (readDie(dice[0].body) !== d1 || readDie(dice[1].body) !== d2) throw new Error('face mapping bad'); await resolveRoll(d1, d2); return true; },
   slidePileTo: async (x, z) => { if (!pileMesh) return false; pilePos.set(x, L.FELT_Y, z); pileMesh.position.copy(pilePos); await onPileReleased(x, z); return true; },
   answer: (id) => { const b = document.querySelector(`#prompt .opts button[data-id="${id}"]`); if (b) b.click(); return !!b; },

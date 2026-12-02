@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { Craps, BET_LABEL, START_BANK } from './rules.js?v=2.0';
-import { parseCommand, dealerCount, sayMoney } from './voice.js?v=2.0';
+import { parseCommand, dealerCount, sayMoney, numWords } from './voice.js?v=2.0';
 import * as L from './layout.js?v=2.0';
 import * as Crowd from './crowd.js?v=2.0';
 import { buildTable, makeStack, makeRackStack, makeDie, makePerson, idlePerson, Panel, DIE, FACE_VALUES, CHIP } from './scene.js?v=2.0';
@@ -501,6 +501,8 @@ async function dropZone(amt) {
   return handleVoice(text);
 }
 let confirmResolver = null; let lastPlaced = null;
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const keyName = (k) => { const m = k.match(/^(place|hard|big)(\d+)$/); if (m) return (m[1] === 'place' ? 'the ' : `the ${m[1]} `) + numWords(+m[2]); return 'the ' + BET_LABEL(k).toLowerCase(); };
 // Fallback to voice: tap a bet box, pick an amount right there.
 function amountChoices(key) {
   if (/^place(6|8)$/.test(key) || /^big/.test(key)) return [6, 12, 18, 30, 60];
@@ -546,8 +548,8 @@ async function handleVoice(text) {
     const keys = cmd.keys.filter((k) => game.bets[k] > 0);
     if (!keys.length) { say(cmd.keys.length ? `You don't have a bet ${cmd.keys.map((k) => BET_LABEL(k).toLowerCase()).join(' or ')} to press.` : 'Press which bet?', 'dealer'); return cmd; }
     const bets = {}; keys.forEach((k) => (bets[k] = cmd.amount || game.bets[k]));
-    const names = keys.map((k) => BET_LABEL(k).toLowerCase().replace(/^place /, 'the ')).join(' and ');
-    await dealerPlace(bets, 'press', { line: `Press ${names}. ${sayMoney(Object.values(bets).reduce((a, b) => a + b, 0))} more.`, noRemember: true }); return cmd;
+    const names = keys.map(keyName).join(' and ');
+    await dealerPlace(bets, 'press', { line: `Press ${names}, ${sayMoney(Object.values(bets).reduce((a, b) => a + b, 0))} more`, noRemember: true }); return cmd;
   }
   if (cmd.kind === 'down') {
     const keys = cmd.keys.filter((k) => game.bets[k] > 0 && game.canTakeDown(k));
@@ -556,8 +558,8 @@ async function handleVoice(text) {
     for (const k of keys) { const st = betGroup.children.find((c) => c.userData.betKey === k); const amt = game.takeDown(k); back += amt;
       if (st) { const from = st.position.clone(), to = new THREE.Vector3(L.RACK.cx, L.RAIL_Y, L.RACK.z); betGroup.remove(st); const fly = makeStack(amt); fly.position.copy(from); tableRoot.add(fly);
         flying.push(anim(0.6, (t) => { fly.position.lerpVectors(from, to, t); fly.position.y += Math.sin(t * Math.PI) * 0.1; }).then(() => tableRoot.remove(fly))); } }
-    const names = keys.map((k) => BET_LABEL(k).toLowerCase().replace(/^place /, 'the ')).join(' and ');
-    say(`Taking down ${names}. ${sayMoney(back)} back to you.`, 'dealer'); toast(`Dealer: ${names} down, ${money(back)} back`);
+    const names = keys.map(keyName).join(' and ');
+    say(`Taking down ${names}. ${cap(sayMoney(back))} back to you.`, 'dealer'); toast(`Dealer: ${names} down, ${money(back)} back`);
     reach(dealer, 1); await Promise.all(flying); reach(dealer, 0); syncBets(); updateHud(); save(); sfx('chip'); return cmd;
   }
   if (cmd.kind !== 'bet') { toast(`Didn't catch a bet in “${text}”`); return cmd; }

@@ -52,6 +52,9 @@ test('place bets: payouts, stay up, off on come-out, lose on 7', () => {
     const d1 = Math.min(6, n - 1); const r = c.roll(d1, n - d1);
     assert.equal(ev(r, 'place' + n).profit, pays[n], `place ${n}`); assert.equal(c.bets['place' + n], amt, 'stays up');
   }
+  for (const [k, amt, n, want] of [['place6', 12, 6, 14], ['place6', 5, 6, 5], ['place6', 21, 6, 24], ['place8', 30, 8, 35], ['place5', 10, 5, 14], ['place9', 25, 9, 35], ['place4', 10, 4, 18], ['place10', 25, 10, 45]]) {
+    const cc = g({ [k]: amt }, n === 4 ? 10 : 4, 1000 - amt); const r = cc.roll(...{ 4: [1, 3], 5: [2, 3], 6: [2, 4], 8: [3, 5], 9: [4, 5], 10: [4, 6] }[n]);
+    assert.equal(ev(r, k).profit, want, `${amt} on ${n} pays ${want}`); }
   let c = g({ place6: 12 }, null, 988); c.roll(3, 3); assert.equal(c.bets.place6, 12); assert.equal(c.bank, 988, 'off on come-out');
   c = g({ place6: 12 }, 5, 988); c.roll(3, 4); assert.equal(c.bets.place6, undefined);
 });

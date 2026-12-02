@@ -41,19 +41,12 @@
   <div id="toast"></div>
   <section id="prompt" hidden><h3></h3><p></p><div class="opts"></div></section>
   <section id="betpanel" hidden>
-    <div class="chips">
-      <button data-chip="1" class="chip c1">1</button><button data-chip="5" class="chip c5">5</button><button data-chip="25" class="chip c25 sel">25</button><button data-chip="100" class="chip c100">100</button><button data-chip="500" class="chip c500">500</button>
-    </div>
-    <div class="bets">
-      <button data-bet="pass">Pass / Odds</button><button data-bet="dontPass">Don't Pass</button><button data-bet="come">Come</button><button data-bet="dontComeBar">Don't Come</button><button data-bet="field">Field</button>
-      <button data-bet="place4">4</button><button data-bet="place5">5</button><button data-bet="place6">6</button><button data-bet="place8">8</button><button data-bet="place9">9</button><button data-bet="place10">10</button>
-      <button data-bet="hard4">Hard 4</button><button data-bet="hard6">Hard 6</button><button data-bet="hard8">Hard 8</button><button data-bet="hard10">Hard 10</button>
-      <button data-bet="any7">Any 7</button><button data-bet="anyCraps">Any Craps</button><button data-bet="big6">Big 6</button><button data-bet="big8">Big 8</button>
-    </div>
-    <form id="typeForm"><input id="typeBet" placeholder="Type a bet: “25 on the pass line”, “12 six and eight”" autocomplete="off"><button>Bet</button></form>
+    <form id="typeForm"><input id="typeBet" placeholder="Type a bet: “pass line $10”, “place the 6 and 8 for $12 each”" autocomplete="off"><button>Bet</button></form>
+    <small>Or tap any bet box on the felt to pick an amount.</small>
   </section>
+  <section id="picker" hidden><div class="ttl"></div><div class="amts"></div></section>
   <footer id="bottom">
-    <button id="btnPanel" class="ghost">☰ Bet panel</button>
+    <button id="btnPanel" class="ghost">⌨ Type</button>
     <button id="btnMic">🎤 Talk to dealer</button>
     <button id="btnRoll" class="big">🎲 Roll</button>
   </footer>

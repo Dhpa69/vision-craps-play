@@ -121,7 +121,7 @@ export class Craps {
     // 3. place (off on come-out), big 6/8 (always on)
     for (const n of POINTS) {
       const k = 'place' + n; if (!b[k] || !p) continue;
-      if (t === n) win(k, pay(b[k], PLACE_PAY[n]), true); else if (t === 7) lose(k);
+      if (t === n) win(k, Math.floor(pay(b[k], PLACE_PAY[n]) + 1e-6), true); else if (t === 7) lose(k); // casinos pay place bets in whole dollars
     }
     for (const n of [6, 8]) {
       const k = 'big' + n; if (!b[k]) continue;

@@ -154,14 +154,14 @@ const dice = [0, 1].map((i) => {
   body.sleepSpeedLimit = 0.02; body.allowSleep = true; world.addBody(body);
   body.addEventListener('collide', (e) => {
     if (farWalls.has(e.body) && (phase === 'rolling' || tracking)) { track.wall = true; if (e.body === backWall) track.back = true; }
-    if ((phase === 'rolling' || tracking) && endWalls.has(e.body) && simSteps - (body._kickAt ?? -99) > 12) { body._kick = true; body._kickAt = simSteps; }
+    if ((phase === 'rolling' || tracking) && endWalls.has(e.body) && simSteps - (body._kickAt ?? -99) > 12) { body._kick = Math.abs(e.contact.getImpactVelocityAlongNormal()); body._kickAt = simSteps; }
     if (phase === 'rolling' && Math.abs(e.contact.getImpactVelocityAlongNormal()) > 0.6) sfx('dice');
   });
   return { mesh, body };
 });
 function applyKicks() {
-  for (const { body } of dice) { if (!body._kick) continue; body._kick = false; const v = body.velocity, sp = v.length(); if (sp < 0.15) continue;
-    v.z += (Math.random() - 0.5) * 0.55 * sp; v.y += Math.random() * 0.18 * sp; v.x *= 0.9;
+  for (const { body } of dice) { if (!body._kick) continue; const imp = body._kick; body._kick = 0; const v = body.velocity, sp = Math.max(imp, 0.5 * v.length()); if (sp < 0.15) continue; // harder hit = wilder pyramid bounce
+    v.z += (Math.random() - 0.5) * 0.55 * sp; v.y += Math.random() * 0.18 * sp; v.x *= 0.92;
     const w = body.angularVelocity, k = 3 + sp * 4; w.x += (Math.random() - 0.5) * k; w.y += (Math.random() - 0.5) * k; w.z += (Math.random() - 0.5) * k; }
 }
 function physStep() { world.step(1 / 120); simSteps++; applyKicks(); }
@@ -501,6 +501,34 @@ async function dropZone(amt) {
   return handleVoice(text);
 }
 let confirmResolver = null; let lastPlaced = null;
+// Fallback to voice: tap a bet box, pick an amount right there.
+function amountChoices(key) {
+  if (/^place(6|8)$/.test(key) || /^big/.test(key)) return [6, 12, 18, 30, 60];
+  if (/^place/.test(key)) return [5, 10, 15, 25, 50];
+  if (/^hard|^any/.test(key)) return [1, 2, 5, 10, 25];
+  if (/Odds/.test(key)) { const base = game.bets.pass || game.bets.dontPass || 5; return [base, base * 2, base * 3, base * 4, base * 5]; }
+  return [5, 10, 25, 50, 100];
+}
+async function amountPicker(areaId, sx, sy) {
+  const key = keyForArea(areaId); if (key.err) { toast(key.err); return; }
+  const opts = amountChoices(key).filter((a) => game.canBet(key, a).ok && a <= available());
+  if (!opts.length) { const r = game.canBet(key, amountChoices(key)[0]); toast(r.reason || 'Not enough chips'); return; }
+  const label = BET_LABEL(key);
+  let amt;
+  if (mode === 'desktop' && sx != null) {
+    const el = $('#picker'); el.hidden = false; el.querySelector('.ttl').textContent = label;
+    const box = el.querySelector('.amts'); box.innerHTML = '';
+    amt = await new Promise((res) => { opts.forEach((a) => { const b = document.createElement('button'); b.textContent = money(a); b.dataset.amt = a; b.onclick = () => res(a); box.appendChild(b); });
+      const x = document.createElement('button'); x.textContent = '✕'; x.className = 'ghost'; x.onclick = () => res(null); box.appendChild(x);
+      el.style.left = Math.min(innerWidth - 300, Math.max(8, sx - 140)) + 'px'; el.style.top = Math.max(60, sy - 110) + 'px'; amountPicker.close = () => res(null); });
+    el.hidden = true; amountPicker.close = null;
+  } else {
+    const c = await ask(label, [...opts.map((a) => ({ id: String(a), label: money(a) })), { id: 'no', label: 'Cancel', color: '#7a2a2a' }], 'How much?');
+    amt = c && c !== 'no' ? +c : null;
+  }
+  if (!amt) return;
+  await dealerPlace({ [key]: amt }, key === 'come' ? 'on the come' : 'on the ' + label.toLowerCase().replace(/^place /, ''));
+}
 async function handleVoice(text) {
   const cmd = parseCommand(text, { point: game.point, bets: game.bets, unit: 5 });
   log('voice', JSON.stringify(text), '->', JSON.stringify(cmd));
@@ -764,7 +792,7 @@ class Grab {
         if (o.userData.isPile) return this.start('pile', toLocal(h.point), true);
         if (o.userData.rackDenom !== undefined || o.userData.denom !== undefined) { addToPile(o.userData.rackDenom ?? o.userData.denom); this.touched = true; return; }
         if (o.userData.betKey && phase === 'betting' && game.canTakeDown(o.userData.betKey)) { const amt = game.takeDown(o.userData.betKey); pile += amt; pilePos.copy(o.position); rebuildPile(); syncBets(); return this.start('pile', toLocal(h.point), true); }
-        if (o === felt) { if (pile) { const lp = toLocal(h.point); pilePos.set(lp.x, L.FELT_Y, lp.z); rebuildPile(); onPileReleased(lp.x, lp.z); } return; }
+        if (o === felt) { const lp = toLocal(h.point); if (pile) { pilePos.set(lp.x, L.FELT_Y, lp.z); rebuildPile(); onPileReleased(lp.x, lp.z); } else if (phase === 'betting' && L.onFelt(lp.x, lp.z)) { this.touched = true; amountPicker(L.areaAt(lp.x, lp.z).area.id, this.sx0, this.sy0); } return; }
       } }
   }
   // finger/pointer is down on a die: a tap changes its top face, a hold turns it, moving picks both dice up
@@ -995,7 +1023,7 @@ function showArc(p0, v) {
 }
 // desktop flick -> launch velocity (shared by the aim arc and the real throw)
 function flickVelocity(v) { const flat = new THREE.Vector3(v.x, 0, v.z); if (flat.length() < 0.25) return null; flat.normalize(); if (flat.x < 0.3) flat.set(0.3, 0, flat.z).normalize();
-  const spd = THREE.MathUtils.clamp(v.length() * 1.1, 2.6, 5); return new THREE.Vector3(flat.x * spd, 1.1, flat.z * spd); }
+  const spd = THREE.MathUtils.clamp(v.length() * 1.1, 2.2, 5.5); return new THREE.Vector3(flat.x * spd, 0.45 + spd * 0.2, flat.z * spd); }
 // pulsing "your turn" ring over the dice
 const turnRing = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.004, 8, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe066 })); tableRoot.add(turnRing);
 const turnArrow = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 12), new THREE.MeshBasicMaterial({ color: 0xffe066 })); turnArrow.rotation.x = Math.PI; tableRoot.add(turnArrow);

@@ -1,7 +1,7 @@
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#15171c;font-family:system-ui,-apple-system,sans-serif;color:#fff;touch-action:none}
 canvas{display:block}
 #xrOverlay{position:fixed;inset:0;pointer-events:none}
-#xrOverlay button,#xrOverlay input,#prompt,#betpanel,#setbar{pointer-events:auto}
+#xrOverlay button,#xrOverlay input,#prompt,#betpanel,#setbar,#picker{pointer-events:auto}
 #top{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:10px 12px;background:linear-gradient(#000a,#0000)}
 .stat{background:#0009;border:1px solid #f3c31655;border-radius:12px;padding:5px 12px;min-width:74px}
 .stat span{display:block;font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:.06em}.stat b{font-size:19px;color:#f3c316}
@@ -43,3 +43,7 @@ button:disabled{opacity:.45}button.ghost{background:#ffffff1f}button.big{font-si
 #ver{font-size:11px;opacity:.55;margin-left:4px;white-space:nowrap}
 #btnMic{min-width:150px}
 @media (max-width:600px){#setbar{top:58px;left:6px;right:6px;max-width:none;padding:6px}#setbar small:last-child{display:none}#ver{font-size:10px}}
+#betpanel small{display:block;margin-top:6px;font-size:12px;opacity:.7}
+#picker{position:absolute;background:#111e;border:2px solid #f3c316;border-radius:14px;padding:8px;width:290px;box-shadow:0 10px 30px #000a}
+#picker .ttl{color:#f3c316;font-weight:800;margin:0 4px 6px}#picker .amts{display:flex;flex-wrap:wrap;gap:6px}#picker button{padding:8px 10px;min-width:52px}
+#btnMic{background:#1f6fb3}#btnMic.on{background:#c47f00}

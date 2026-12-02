@@ -31,33 +31,60 @@ export function buildTable() {
   felt.rotation.x = -Math.PI / 2; felt.position.y = FELT_Y; felt.receiveShadow = true; felt.name = 'felt';
   g.add(felt);
   const under = new THREE.Mesh(new THREE.ShapeGeometry(feltShape, 24), std(0x1a1210)); under.rotation.x = -Math.PI / 2; under.position.y = 0.22; g.add(under);
-  // raised inner wall that follows the rounded tub
+  // ---- inner tub wall: padded dark vinyl on the long sides, rubber pyramid backstop on both ends ----
   const wallH = RAIL_Y - FELT_Y - 0.01;
-  const pts = feltShape.getSpacedPoints(160);
-  const wpos = [], wuv = [], widx = []; let acc = 0;
-  pts.forEach((p, i) => { if (i) acc += p.distanceTo(pts[i - 1]); wpos.push(p.x, FELT_Y, -p.y, p.x, FELT_Y + wallH, -p.y); wuv.push(acc / 0.1, 0, acc / 0.1, 1); if (i) { const k = i * 2; widx.push(k - 2, k, k - 1, k, k + 1, k - 1); } });
-  const wallGeo = new THREE.BufferGeometry(); wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wuv, 2)); wallGeo.setIndex(widx); wallGeo.computeVertexNormals();
-  const dc = document.createElement('canvas'); dc.width = 128; dc.height = 64; const dg = dc.getContext('2d');
-  { const gr = dg.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, '#2a2a2a'); gr.addColorStop(0.5, '#151515'); gr.addColorStop(1, '#0c0c0c'); dg.fillStyle = gr; dg.fillRect(0, 0, 128, 64);
-    dg.strokeStyle = 'rgba(255,255,255,0.07)'; dg.lineWidth = 2; for (let x = 0; x < 128; x += 32) { dg.beginPath(); dg.moveTo(x, 10); dg.lineTo(x, 54); dg.stroke(); }
-    dg.fillStyle = '#b08a3a'; dg.fillRect(0, 2, 128, 3); dg.fillStyle = '#3a2410'; dg.fillRect(0, 58, 128, 6); }
-  const dtex = new THREE.CanvasTexture(dc); dtex.wrapS = THREE.RepeatWrapping; dtex.colorSpace = THREE.SRGBColorSpace;
-  const wall = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ map: dtex, side: THREE.DoubleSide, roughness: 0.7 })); wall.receiveShadow = true; g.add(wall);
-  // raised diamond "pyramid" rubber on both end walls (dice bounce off these)
-  const pyrGeo = new THREE.ConeGeometry(0.018, 0.016, 4); pyrGeo.rotateX(Math.PI / 2); pyrGeo.rotateZ(Math.PI / 4);
-  const pyrMat = std(0x1f3a2a, { roughness: 0.55 });
-  const perRow = 30, rows = 4, pyr = new THREE.InstancedMesh(pyrGeo, pyrMat, perRow * rows * 2);
-  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(); let n = 0;
-  for (const sx of [1, -1]) for (let r = 0; r < rows; r++) for (let k = 0; k < perRow; k++) {
-    const z = -HALF_Z + 0.03 + (k + (r % 2) * 0.5) * ((HALF_Z * 2 - 0.06) / perRow); if (Math.abs(z) > HALF_Z - CORNER_R) { mtx.makeScale(0, 0, 0); pyr.setMatrixAt(n++, mtx); continue; }
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), sx > 0 ? -Math.PI / 2 : Math.PI / 2);
-    mtx.compose(new THREE.Vector3(sx * (HALF_X - 0.006), FELT_Y + 0.025 + r * 0.03, z), q, new THREE.Vector3(1, 1, 1)); pyr.setMatrixAt(n++, mtx);
+  const pts = feltShape.getSpacedPoints(320);
+  const CX = HALF_X - CORNER_R, CZ = HALF_Z - CORNER_R;
+  const inward = (p) => { const cx = Math.max(-CX, Math.min(CX, p.x)), cy = Math.max(-CZ, Math.min(CZ, p.y)); const n = new THREE.Vector2(p.x - cx, p.y - cy); return n.lengthSq() > 1e-9 ? n.normalize() : new THREE.Vector2(Math.abs(p.x) > HALF_X - 1e-3 ? Math.sign(p.x) : 0, Math.abs(p.y) > HALF_Z - 1e-3 ? Math.sign(p.y) : 0); };
+  // strip along the tub outline; uScale = metres per texture repeat; returns geometry in table-local space (y up, z = -shape.y)
+  const strip = (filter, y0, y1, inset, uScale, vScale) => {
+    const pos = [], uv = [], idx = []; let acc = 0, prev = null, k = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]; if (!filter(p)) { prev = null; continue; }
+      const n = inward(p); const x = p.x - n.x * inset, z = -(p.y - n.y * inset);
+      if (prev) acc += Math.hypot(x - prev[0], z - prev[1]);
+      pos.push(x, y0, z, x, y1, z); uv.push(acc / uScale, 0, acc / uScale, (y1 - y0) / vScale);
+      if (prev) idx.push(k - 2, k, k - 1, k, k + 1, k - 1);
+      prev = [x, z]; k += 2;
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    return geo;
+  };
+  // side walls: dark padded vinyl with a thin brass pin-stripe under the ledge
+  const dc = document.createElement('canvas'); dc.width = 256; dc.height = 256; const dg = dc.getContext('2d');
+  { const gr = dg.createLinearGradient(0, 256, 0, 0); gr.addColorStop(0, '#0d0b0a'); gr.addColorStop(0.75, '#1d1a18'); gr.addColorStop(0.9, '#262220'); gr.addColorStop(1, '#141210'); dg.fillStyle = gr; dg.fillRect(0, 0, 256, 256);
+    dg.fillStyle = 'rgba(200,160,70,0.85)'; dg.fillRect(0, 14, 256, 3); for (let i = 0; i < 2000; i++) { dg.fillStyle = `rgba(255,255,255,${Math.random() * 0.025})`; dg.fillRect(Math.random() * 256, Math.random() * 256, 1, 1); } }
+  const dtex = new THREE.CanvasTexture(dc); dtex.wrapS = THREE.RepeatWrapping; dtex.colorSpace = THREE.SRGBColorSpace; dtex.anisotropy = 8;
+  const wall = new THREE.Mesh(strip(() => true, FELT_Y - 0.002, FELT_Y + wallH, 0, 0.5, wallH), new THREE.MeshStandardMaterial({ map: dtex, roughness: 0.62, side: THREE.DoubleSide }));
+  wall.receiveShadow = true; g.add(wall);
+  // rubber backstop: real diamond pyramids via a baked normal map + AO, 4 mm proud of the wall (no coplanar faces)
+  const PYR = 0.025; // one pyramid (diamond pitch) in metres, ~3/4 inch like a real table
+  const N = 256, nc = document.createElement('canvas'); nc.width = nc.height = N; const ng = nc.getContext('2d'); const nimg = ng.createImageData(N, N);
+  const cc = document.createElement('canvas'); cc.width = cc.height = N; const cg = cc.getContext('2d'); const cimg = cg.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    // diamond lattice: rotate the tile 45°, one pyramid per cell
+    const u = x / N, v = y / N; const a = u + v, b = u - v; const fa = a - Math.floor(a) - 0.5, fb = b - Math.floor(b) - 0.5;
+    const s = 1.1; let nx = 0, ny = 0;
+    if (Math.abs(fa) > Math.abs(fb)) { nx = Math.sign(fa) * s * 0.7071; ny = Math.sign(fa) * s * 0.7071; } else { nx = Math.sign(fb) * s * 0.7071; ny = -Math.sign(fb) * s * 0.7071; }
+    const L = Math.hypot(nx, ny, 1); const o = (y * N + x) * 4;
+    nimg.data[o] = (nx / L * 0.5 + 0.5) * 255; nimg.data[o + 1] = (ny / L * 0.5 + 0.5) * 255; nimg.data[o + 2] = (1 / L * 0.5 + 0.5) * 255; nimg.data[o + 3] = 255;
+    const edge = Math.max(Math.abs(fa), Math.abs(fb)); const ao = 1 - Math.pow(Math.max(0, (edge - 0.36) / 0.14), 2) * 0.55; const ridge = Math.abs(Math.abs(fa) - Math.abs(fb)) < 0.02 ? 1.25 : 1;
+    const c = 44 * ao * ridge; cimg.data[o] = c; cimg.data[o + 1] = c; cimg.data[o + 2] = c * 1.04; cimg.data[o + 3] = 255;
   }
-  pyr.castShadow = true; pyr.receiveShadow = true; g.add(pyr);
+  ng.putImageData(nimg, 0, 0); cg.putImageData(cimg, 0, 0);
+  const mk = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const rubberMat = new THREE.MeshStandardMaterial({ map: mk(cc, true), normalMap: mk(nc, false), normalScale: new THREE.Vector2(2.2, 2.2), roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
+  const isEnd = (p) => Math.abs(p.x) > HALF_X - CORNER_R - 0.06;
+  const BS_Y0 = FELT_Y + 0.012, BS_Y1 = RAIL_Y - 0.05;
+  const backstop = new THREE.Mesh(strip(isEnd, BS_Y0, BS_Y1, 0.004, PYR, PYR), rubberMat); backstop.name = 'backstop'; backstop.receiveShadow = true; g.add(backstop);
+  // rubber top + bottom lips so the panel reads as a raised pad, not a decal
+  const lipMat = std(0x161616, { roughness: 0.5 });
+  for (const [y, h] of [[BS_Y1, 0.008], [BS_Y0 - 0.006, 0.006]]) { const lip = new THREE.Mesh(strip(isEnd, y, y + h, 0.0065, 1, 1), lipMat); lip.receiveShadow = true; g.add(lip);
+    const cap = new THREE.Mesh(strip(isEnd, y + h, y + h + 0.0001, 0.0035, 1, 1), lipMat); g.add(cap); }
   // wooden chip-groove ledge right inside the padded rail (flat ring around the tub)
   const GW = 0.11, railW = 0.16, TOPY = RAIL_Y - 0.012;
   const wood = new THREE.MeshPhysicalMaterial({ color: 0x7a4322, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 });
-  const ledge = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(HALF_X * 2 + GW * 2, HALF_Z * 2 + GW * 2, CORNER_R + GW, HALF_X * 2, HALF_Z * 2, CORNER_R), { depth: 0.03, bevelEnabled: false, curveSegments: 24 }), wood);
+  const ledge = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(HALF_X * 2 + GW * 2, HALF_Z * 2 + GW * 2, CORNER_R + GW, HALF_X * 2 - 0.012, HALF_Z * 2 - 0.012, CORNER_R - 0.006), { depth: 0.03, bevelEnabled: false, curveSegments: 24 }), wood);
   ledge.rotation.x = -Math.PI / 2; ledge.position.y = TOPY - 0.03; ledge.receiveShadow = true; ledge.castShadow = true; g.add(ledge);
   // two carved chip grooves along each long side
   const grooveLen = HALF_X * 2 - CORNER_R * 2 + 0.05;
@@ -68,13 +95,13 @@ export function buildTable() {
   // deep, curved, padded black leather armrest on the outside
   const railShape = ring(HALF_X * 2 + (GW + railW) * 2, HALF_Z * 2 + (GW + railW) * 2, CORNER_R + GW + railW, HALF_X * 2 + GW * 2, HALF_Z * 2 + GW * 2, CORNER_R + GW);
   const railGeo = new THREE.ExtrudeGeometry(railShape, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.045, bevelSegments: 10, curveSegments: 28 });
-  const rail = new THREE.Mesh(railGeo, new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.4, sheen: 0.3, sheenColor: new THREE.Color(0x444444) }));
+  const rail = new THREE.Mesh(railGeo, new THREE.MeshPhysicalMaterial({ color: 0x121212, roughness: 0.58, clearcoat: 0.22, clearcoatRoughness: 0.55, sheen: 0.35, sheenColor: new THREE.Color(0x444444) }));
   rail.rotation.x = -Math.PI / 2; rail.position.y = RAIL_Y - 0.035; rail.castShadow = true; rail.receiveShadow = true; g.add(rail);
   // wooden trim band under the armrest + tall raised sides
   const outerW = HALF_X * 2 + (GW + railW) * 2 + 0.08, outerH = HALF_Z * 2 + (GW + railW) * 2 + 0.08;
-  const trim = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(outerW, outerH, CORNER_R + GW + railW + 0.04, HALF_X * 2, HALF_Z * 2, CORNER_R), { depth: 0.07, bevelEnabled: false, curveSegments: 24 }), wood);
+  const trim = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(outerW, outerH, CORNER_R + GW + railW + 0.04, HALF_X * 2 + 0.024, HALF_Z * 2 + 0.024, CORNER_R + 0.012), { depth: 0.07, bevelEnabled: false, curveSegments: 24 }), wood);
   trim.rotation.x = -Math.PI / 2; trim.position.y = RAIL_Y - 0.16; trim.castShadow = true; g.add(trim);
-  const sides = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(outerW - 0.06, outerH - 0.06, CORNER_R + GW + railW, HALF_X * 2, HALF_Z * 2, CORNER_R), { depth: RAIL_Y - 0.16 - 0.22, bevelEnabled: false, curveSegments: 24 }), std(0x1a1210, { roughness: 0.6 }));
+  const sides = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(outerW - 0.06, outerH - 0.06, CORNER_R + GW + railW, HALF_X * 2 + 0.024, HALF_Z * 2 + 0.024, CORNER_R + 0.012), { depth: RAIL_Y - 0.16 - 0.22, bevelEnabled: false, curveSegments: 24 }), std(0x1a1210, { roughness: 0.6 }));
   sides.rotation.x = -Math.PI / 2; sides.position.y = 0.22; sides.castShadow = true; sides.receiveShadow = true; g.add(sides);
   // wooden chip rack in front of the player
   const rack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.006, 0.07), std(0x3b1f0e, { roughness: 0.5 }));

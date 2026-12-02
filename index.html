@@ -6,7 +6,7 @@
 <title>Vision Craps — play money</title>
 <meta name="description" content="Play-money craps table for Apple Vision Pro (WebXR) and any browser.">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2.0">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/", "cannon-es": "./vendor/cannon-es.js" } }
 </script>
@@ -18,15 +18,24 @@
     <div class="stat"><span>On table</span><b id="ontable">$0</b></div>
     <div class="stat"><span>Point</span><b id="point">OFF</b></div>
     <div id="roll" class="stat dice"></div>
+    <span id="ver"></span>
     <div class="spacer"></div>
     <button id="btnXR" hidden>🥽 Enter Vision Pro mode</button>
+    <button id="btnSound" class="ghost" title="Crowd sound on/off">🔊</button>
     <button id="btnHelp" class="ghost" title="How to play">?</button>
     <button id="btnReset" class="ghost" title="Start over with $1,000">New $1,000</button>
   </header>
   <div id="callout"></div>
   <div id="pile"></div>
-  <div id="turn">🎲 Your turn — grab the dice and throw them at the far wall</div>
+  <div id="turn">🎲 Your turn — tap a die to set it, then drag &amp; flick at the far wall</div>
   <div id="net"></div>
+  <section id="setbar" hidden>
+    <div class="row"><span class="lbl">Die 1</span><button data-die="0" data-act="top" title="Change top face"></button><button data-die="0" data-act="turn" class="ghost">⟳</button>
+      <span class="lbl">Die 2</span><button data-die="1" data-act="top" title="Change top face"></button><button data-die="1" data-act="turn" class="ghost">⟳</button></div>
+    <div class="row"><button data-set="hardway">Hardway</button><button data-set="threeV">3-V</button><button data-set="twoV">2-V</button><button data-set="mine">My set</button></div>
+    <small id="setsum"></small>
+    <small>Tap a die to change its top · hold or right-click to turn it · drag &amp; flick to throw</small>
+  </section>
   <section id="guide" hidden><div class="dots"></div><h3></h3><p></p><div class="gbtns"><button id="guideSkip" class="ghost">Skip</button><button id="guideNext">Next</button></div></section>
   <div id="heard"></div>
   <div id="toast"></div>
@@ -51,6 +60,6 @@
   <div id="voiceNote"></div>
 </div>
 <noscript>This game needs JavaScript.</noscript>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=2.0"></script>
 </body>
 </html>

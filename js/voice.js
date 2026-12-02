@@ -44,44 +44,80 @@ export function readNumber(tok, i) {
 }
 
 const UNIT = (n) => (n === 6 || n === 8 ? 6 : 5);
-// Split an amount across place numbers the way a dealer would ($32 across = 5/5/6/6/5/5).
+// Split an amount across place numbers the way a dealer would: $32 across = 5/5/6/6/5/5,
+// $44 across = 5/5/12/12/5/5, $44 inside = 10/12/12/10. Leftover comes back as change.
 export function splitPlace(amount, nums) {
   const w = nums.reduce((a, n) => a + UNIT(n), 0);
   const out = {};
-  let k = Math.floor(amount / w);
+  const k = Math.floor(amount / w);
   const sameUnit = nums.every((n) => UNIT(n) === UNIT(nums[0]));
-  if (sameUnit) { const each = Math.floor(amount / nums.length); if (each < 1) return { bets: {}, change: amount }; nums.forEach((n) => (out['place' + n] = each)); }
-  else if (k >= 1) nums.forEach((n) => (out['place' + n] = k * UNIT(n)));
-  else { const each = Math.floor(amount / nums.length); if (each < 1) return { bets: {}, change: amount }; nums.forEach((n) => (out['place' + n] = each)); }
+  if (sameUnit || k < 1) { const each = Math.floor(amount / nums.length); if (each < 1) return { bets: {}, change: amount }; nums.forEach((n) => (out['place' + n] = each)); }
+  else {
+    nums.forEach((n) => (out['place' + n] = k * UNIT(n)));
+    let rem = amount - k * w;
+    // upgrade in pairs the way dealers do: 6/8 first, then 5/9, then 4/10
+    for (const pair of [[6, 8], [5, 9], [4, 10]]) { const ps = pair.filter((n) => nums.includes(n)); if (!ps.length) continue; const cost = ps.reduce((a, n) => a + UNIT(n), 0); while (rem >= cost) { ps.forEach((n) => (out['place' + n] += UNIT(n))); rem -= cost; } }
+  }
   const used = Object.values(out).reduce((a, b) => a + b, 0);
   return { bets: out, change: Math.round((amount - used) * 100) / 100 };
 }
 
-// ctx: { point, bets }
+const TARGET_RE = /\b(pass|line|come|field|odds|hard|big|any|craps|across|inside|outside|place|seven|yo|eleven)\b/;
+// Find a bet key for a spoken target number among the player's current bets ("take down my 4", "press the 9").
+function keysFor(s, tok, b) {
+  const keys = [];
+  if (/\b(everything|all( my)?( bets)?|all of (it|them))\b/.test(s)) return Object.keys(b).filter((k) => b[k] > 0);
+  const hard = s.match(/\bhard (four|4|six|6|eight|8|ten|10)\b/g) || [];
+  for (const h of hard) keys.push('hard' + PLACE_WORDS[h.split(' ')[1]]);
+  const s2 = s.replace(/\bhard (four|4|six|6|eight|8|ten|10)\b/g, ' ').replace(/\bbig (six|6|eight|8)\b/g, (m) => { keys.push('big' + PLACE_WORDS[m.split(' ')[1]]); return ' '; });
+  if (/\bfield\b/.test(s2)) keys.push('field');
+  if (/\bodds\b/.test(s2) && !/\bcome\b/.test(s2)) keys.push(b.dontPassOdds && !b.passOdds ? 'dontPassOdds' : 'passOdds');
+  if (/\b(inside)\b/.test(s2)) [5, 6, 8, 9].forEach((n) => keys.push('place' + n));
+  if (/\b(across|place bets|my places)\b/.test(s2)) [4, 5, 6, 8, 9, 10].forEach((n) => keys.push('place' + n));
+  for (const w of s2.split(' ')) if (w in PLACE_WORDS) { const n = PLACE_WORDS[w]; keys.push(b['place' + n] ? 'place' + n : b['comeOdds' + n] ? 'comeOdds' + n : 'place' + n); }
+  return [...new Set(keys)];
+}
+
+// ctx: { point, bets, unit, lastBets }
 export function parseCommand(text, ctx = {}) {
+  const raw = String(text).toLowerCase();
   const s = normalize(text);
   const tok = s.split(' ');
+  const b = ctx.bets || {};
   if (/^(yes|yeah|yep|yup|correct|right|do it|sure|ok|okay|that's right|thats right)\b/.test(s)) return { kind: 'confirm', yes: true };
   if (/^(no|nope|cancel|never mind|nevermind|wrong)\b/.test(s)) return { kind: 'confirm', yes: false };
+  if (/\b(same bets?|same again|same as (last|before)|repeat (my |the |that )?bets?|rebet|do it again)\b/.test(s)) return { kind: 'same' };
+  if (/\b(take\b.*\b(down|off)|turn off|pull (down|off)|remove|cancel my)\b/.test(s)) return { kind: 'down', keys: keysFor(s.replace(/\b(take|down|off|turn|pull|remove|cancel)\b/g, ' '), tok, b) };
   if (/\b(roll|shoot|dice)\b/.test(s) && !/\bon\b/.test(s)) return { kind: 'roll' };
 
-  // amount = first number phrase in the sentence
-  let amount = null, after = 0, before = 0;
-  for (let i = 0; i < tok.length; i++) {
-    // skip number words that are clearly a target ("hard six", "the six", "big eight")
-    if (['hard', 'the', 'big', 'come'].includes(tok[i - 1]) && tok[i] in PLACE_WORDS) continue;
+  // ---- amount: "$12", "for twelve", "twelve each", else the first number phrase that isn't a target number
+  let amount = null, before = -1, after = -1;
+  const m$ = raw.match(/\$\s*(\d[\d,]*(?:\.\d+)?)/);
+  if (m$) { const v = m$[1].replace(/,/g, ''); const i = tok.indexOf(v); if (i >= 0) { const r = readNumber(tok, i); amount = r.value; before = i; after = r.next; } }
+  if (amount == null) for (let i = 0; i < tok.length - 1; i++) if (tok[i] === 'for') { const r = readNumber(tok, i + 1); if (r && r.value > 0) { amount = r.value; before = i + 1; after = r.next; break; } }
+  if (amount == null) for (let i = 0; i < tok.length; i++) {
+    // skip number words that are clearly a target ("hard six", "the six", "big eight", "6 and 8")
+    if (['hard', 'the', 'big', 'come', 'place', 'my', 'press', 'and'].includes(tok[i - 1]) && tok[i] in PLACE_WORDS) continue;
     const r = readNumber(tok, i);
     if (r && r.value > 0) { amount = r.value; before = i; after = r.next; break; }
   }
-  if (amount == null) return { kind: 'unknown', text: s };
-  const rest = tok.slice(after).join(' ');
-  const pre = tok.slice(0, before).join(' ');
-  const all = ' ' + pre + ' ' + rest + ' ';
+  const each = /\b(each|apiece|a piece|per number)\b/.test(s);
+  const rest = tok.filter((_, i) => i < before || i >= after);
+  const all = ' ' + rest.join(' ') + ' ';
   const has = (re) => re.test(all);
   const nums = [];
-  for (const w of tok.slice(after)) if (w in PLACE_WORDS && !nums.includes(PLACE_WORDS[w])) nums.push(PLACE_WORDS[w]);
-  const out = (bets, label, change = 0) => ({ kind: 'bet', amount, bets, label, change });
-  const b = ctx.bets || {};
+  for (const w of rest) if (w in PLACE_WORDS && !nums.includes(PLACE_WORDS[w])) nums.push(PLACE_WORDS[w]);
+
+  if (/\bpress\b/.test(s)) { const keys = keysFor(rest.join(' ').replace(/\bpress\b/g, ' '), rest, b); return { kind: 'press', keys, amount }; }
+
+  let assumed = false;
+  if (amount == null) {
+    if (!TARGET_RE.test(s) && !nums.length) return { kind: 'unknown', text: s };
+    assumed = true;
+    if (has(/\bodds\b/)) amount = (has(/\bdont\b/) ? b.dontPass : b.pass) || b.pass || b.dontPass || ctx.unit || 5;
+    else amount = ctx.unit || 5;
+  }
+  const out = (bets, label, change = 0) => ({ kind: 'bet', amount, bets, label, change, assumed });
 
   if (has(/\bodds\b/)) {
     if (has(/\bcome\b/) && nums.length) {
@@ -98,11 +134,9 @@ export function parseCommand(text, ctx = {}) {
   if (has(/\bfield\b/)) return out({ field: amount }, 'on the field');
   if (has(/\bany (seven|7)\b|\bbig red\b/)) return out({ any7: amount }, 'any seven');
   if (has(/\b(any )?craps\b/)) return out({ anyCraps: amount }, 'any craps');
-  if (has(/\bhard ?ways\b/)) { const e = Math.floor(amount / 4); return out({ hard4: e, hard6: e, hard8: e, hard10: e }, 'all the hardways', amount - e * 4); }
-  if (has(/\bhard\b/)) {
-    const hn = (tok.slice(Math.max(0, before - 3)).join(' ').match(/\bhard (four|4|six|6|eight|8|ten|10)\b/) || [])[1];
-    if (hn) { const n = PLACE_WORDS[hn]; return out({ ['hard' + n]: amount }, `on the hard ${NUMWORD[n]}`); }
-  }
+  if (has(/\bhard ?ways\b/)) { const e = each ? amount : Math.floor(amount / 4); return out({ hard4: e, hard6: e, hard8: e, hard10: e }, 'all the hardways', each ? 0 : amount - e * 4); }
+  const hm = s.match(/\bhard (four|4|six|6|eight|8|ten|10)\b/);
+  if (hm) { const n = PLACE_WORDS[hm[1]]; return out({ ['hard' + n]: amount }, `on the hard ${NUMWORD[n]}`); }
   if (has(/\bbig (six|6)\b/)) return out({ big6: amount }, 'on the big six');
   if (has(/\bbig (eight|8)\b/)) return out({ big8: amount }, 'on the big eight');
   if (has(/\bcome\b/)) return out({ come: amount }, 'on the come');
@@ -112,7 +146,8 @@ export function parseCommand(text, ctx = {}) {
   else if (has(/\boutside\b/)) { set = [4, 5, 9, 10]; name = 'outside'; }
   else if (nums.length) { set = nums; name = nums.length === 1 ? `on the ${NUMWORD[nums[0]]}` : nums.map((n) => NUMWORD[n]).join(' and ').replace(/ and (?=.* and )/g, ', '); }
   if (set) {
-    if (set.length === 1) return out({ ['place' + set[0]]: amount }, name);
+    if (assumed && set.length > 1) { const bets = {}; set.forEach((n) => (bets['place' + n] = UNIT(n))); return out(bets, name); } // "place the six and eight" -> one unit each
+    if (each || set.length === 1) { const bets = {}; set.forEach((n) => (bets['place' + n] = amount)); return out(bets, set.length > 1 ? `${numWords(amount)} each, ${name}` : name); }
     const sp = splitPlace(amount, set);
     return out(sp.bets, name, sp.change);
   }

@@ -125,6 +125,16 @@ test('voice parser', () => {
   assert.deepEqual(P('thirty on the six').bets, { place6: 30 });
   assert.equal(P('yes').kind, 'confirm'); assert.equal(P('no thanks').yes, false);
   assert.equal(P('hello there').kind, 'unknown');
+  const B = { place4: 10, place9: 5, pass: 10 };
+  assert.deepEqual(P('place the 6 and 8 for $12 each').bets, { place6: 12, place8: 12 });
+  assert.deepEqual(P('press the 9', { bets: B }), { kind: 'press', keys: ['place9'], amount: null });
+  assert.deepEqual(P('take down my 4', { bets: B }), { kind: 'down', keys: ['place4'] });
+  assert.deepEqual(P('pass line $10').bets, { pass: 10 });
+  assert.deepEqual(P('odds $20', { bets: B }).bets, { passOdds: 20 });
+  assert.deepEqual(P('come bet', { unit: 5 }).bets, { come: 5 });
+  assert.equal(P('same bet').kind, 'same');
+  assert.deepEqual(P('across for $44').bets, { place4: 5, place5: 5, place6: 12, place8: 12, place9: 5, place10: 5 });
+  assert.deepEqual(P('hard 8 for $5').bets, { hard8: 5 });
   assert.deepEqual(splitPlace(44, [5, 6, 8, 9]), { bets: { place5: 10, place6: 12, place8: 12, place9: 10 }, change: 0 });
   assert.equal(dealerCount({ place6: 30 }, 'on the six'), 'Thirty on the six');
   assert.equal(dealerCount({ place6: 27, place8: 27 }, 'six and eight'), 'Fifty-four, six and eight');

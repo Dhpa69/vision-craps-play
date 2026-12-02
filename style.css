@@ -1,7 +1,7 @@
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#15171c;font-family:system-ui,-apple-system,sans-serif;color:#fff;touch-action:none}
 canvas{display:block}
 #xrOverlay{position:fixed;inset:0;pointer-events:none}
-#xrOverlay button,#xrOverlay input,#prompt,#betpanel,#setbar,#picker{pointer-events:auto}
+#xrOverlay button,#xrOverlay input,#prompt,#betpanel,#setbar,#picker,#mp{pointer-events:auto}
 #top{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:10px 12px;background:linear-gradient(#000a,#0000)}
 .stat{background:#0009;border:1px solid #f3c31655;border-radius:12px;padding:5px 12px;min-width:74px}
 .stat span{display:block;font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:.06em}.stat b{font-size:19px;color:#f3c316}
@@ -47,3 +47,7 @@ button:disabled{opacity:.45}button.ghost{background:#ffffff1f}button.big{font-si
 #picker{position:absolute;background:#111e;border:2px solid #f3c316;border-radius:14px;padding:8px;width:290px;box-shadow:0 10px 30px #000a}
 #picker .ttl{color:#f3c316;font-weight:800;margin:0 4px 6px}#picker .amts{display:flex;flex-wrap:wrap;gap:6px}#picker button{padding:8px 10px;min-width:52px}
 #btnMic{background:#1f6fb3}#btnMic.on{background:#c47f00}
+#mp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,94vw);background:#111f;border:2px solid #f3c316;border-radius:18px;padding:16px;z-index:5;box-shadow:0 20px 60px #000c}
+#mp h3{margin:0 0 10px;color:#f3c316}#mp .x{position:absolute;right:8px;top:8px;padding:4px 10px}#mp input{border-radius:10px;border:0;padding:9px;font:inherit;width:100%;margin-bottom:8px}
+#mp .row{display:flex;gap:6px}#mp .row input{flex:1;margin:0}#mp .or{opacity:.7;margin:10px 0 6px;font-size:13px}#mp .sub{margin:8px 0 4px;opacity:.8;font-size:13px}
+#mpCode{font-size:26px;letter-spacing:4px;color:#f3c316}#mpSeats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}#mpSeats button{background:#3a3a3a;font-size:13px}#mpSeats button.me{background:#1f8a3c}#mp small{display:block;margin-top:8px;opacity:.8}

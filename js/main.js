@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { Craps, BET_LABEL, START_BANK } from './rules.js?v=2.0';
-import { parseCommand, dealerCount, sayMoney, numWords } from './voice.js?v=2.0';
-import * as L from './layout.js?v=2.0';
-import * as Crowd from './crowd.js?v=2.0';
-import { buildTable, makeStack, makeRackStack, makeDie, makePerson, idlePerson, Panel, DIE, FACE_VALUES, CHIP } from './scene.js?v=2.0';
+import { Craps, BET_LABEL, START_BANK } from './rules.js?v=2.1';
+import { parseCommand, dealerCount, sayMoney, numWords } from './voice.js?v=2.1';
+import * as L from './layout.js?v=2.1';
+import { initMP } from './mp.js?v=2.1';
+import * as Crowd from './crowd.js?v=2.1';
+import { buildTable, makeStack, makeRackStack, makeDie, makePerson, idlePerson, Panel, DIE, FACE_VALUES, CHIP } from './scene.js?v=2.1';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 
-export const VERSION = 'v2.0 · Dec 2 2026';
+export const VERSION = 'v2.1 · Dec 2 2026';
 const SAVE_KEY = 'visionCraps.v1';
 const $ = (s) => document.querySelector(s);
 const log = (...a) => console.log('[craps]', ...a);
@@ -17,6 +18,8 @@ const log = (...a) => console.log('[craps]', ...a);
 let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch {}
 const game = new Craps(saved && saved.bets ? saved : null);
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(game)); } catch {} };
+let mp = null; const isShooter = () => !mp || mp.isShooter();
+let watchTarget = null, lastSeq = 0, lastStreamT = 0, lastSig = '';
 let phase = 'betting'; // betting | holding | rolling | resolving
 let pile = 0;          // chips "in hand" (taken from bank but not yet bet)
 let speed = 1;
@@ -219,7 +222,7 @@ if (!Array.isArray(mySet) || mySet.length !== 2 || !mySet.every((d) => validFron
 const curSet = (mySet || SETS.hardway.d).map((d) => d.slice());
 let diceAtSpot = true;
 const spotPos = (i) => new THREE.Vector3(L.DICE_SPOT.x, L.FELT_Y + DIE / 2, L.DICE_SPOT.z + (i ? 0.0135 : -0.0135));
-const canSet = () => phase === 'betting' && diceAtSpot;
+const canSet = () => phase === 'betting' && diceAtSpot && isShooter();
 function setDiceAtSpot() {
   dice.forEach(({ body, mesh }, i) => {
     body.type = CANNON.Body.KINEMATIC; body.velocity.setZero(); body.angularVelocity.setZero();
@@ -270,29 +273,36 @@ function throwDice(vel, angular, from) {
     const j = 1 + (i ? 0.02 : -0.02); body.velocity.set(vel.x * j, vel.y, vel.z * j);
     const n = () => (Math.random() - 0.5) * 2.4; body.angularVelocity.set(w.x + n(), w.y + n(), w.z + n());
   });
-  resetTrack(); log('throw', JSON.stringify({ v: [vel.x, vel.y, vel.z].map((x) => +x.toFixed(2)), w: [w.x, w.y, w.z].map((x) => +x.toFixed(1)), set: curSet.map((d) => d.join('/')) }));
+  resetTrack(); if (mp?.active) mp.sendThrow(); log('throw', JSON.stringify({ v: [vel.x, vel.y, vel.z].map((x) => +x.toFixed(2)), w: [w.x, w.y, w.z].map((x) => +x.toFixed(1)), set: curSet.map((d) => d.join('/')) }));
   updateHud(); return true;
 }
 function autoRoll() {
   if (phase !== 'betting' || !diceAtSpot) return toast('Wait for the dice');
+  if (!isShooter()) return toast(mp.mySeat() === null ? 'Pick a seat to play' : 'Not your roll — the shooter has the dice');
   throwDice(new THREE.Vector3(3.1 + Math.random() * 0.9, 1.0 + Math.random() * 0.5, (Math.random() - 0.5) * 0.6), null,
     new THREE.Vector3(L.DICE_SPOT.x, L.FELT_Y + 0.12, L.DICE_SPOT.z));
 }
 function stepDice(dt) {
   const n = Math.min(16, Math.max(1, Math.round(dt * 120)));
   for (let k = 0; k < n; k++) { physStep(); if (phase === 'rolling') trackDice(); }
+  if (phase === 'watching' && watchTarget) dice.forEach(({ body }, i) => { const t = watchTarget[i]; body.position.x += (t[0] - body.position.x) * 0.45; body.position.y += (t[1] - body.position.y) * 0.45; body.position.z += (t[2] - body.position.z) * 0.45;
+    const q = new THREE.Quaternion(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w).slerp(new THREE.Quaternion(t[3], t[4], t[5], t[6]), 0.45); body.quaternion.set(q.x, q.y, q.z, q.w); });
   dice.forEach(({ mesh, body }) => { mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); });
+  if (phase === 'rolling' && mp?.active && performance.now() - lastStreamT > 50) { lastStreamT = performance.now(); mp.sendDice(diceFrame()); }
   if (phase !== 'rolling') return;
   rollT += dt;
   const still = dice.every(({ body }) => body.velocity.length() < 0.03 && body.angularVelocity.length() < 0.3);
   settleT = still ? settleT + dt : 0;
   if ((settleT > 0.4 && rollT > 0.5) || rollT > 8) onDiceSettled();
 }
+const diceFrame = () => dice.map(({ body }) => [body.position.x, body.position.y, body.position.z, body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w].map((v) => Math.round(v * 1e4) / 1e4));
 async function onDiceSettled() {
   phase = 'resolving';
   const c = classifyRoll(); log('roll check', JSON.stringify({ short: c.short, wall: c.wall, back: c.back, maxX: +c.maxX.toFixed(2), travel: +c.maxTravel.toFixed(2), onTable: c.onTable }));
   // No nagging: a throw that never gets near the back wall (or leaves the table) is just "no roll" and the stickman brings the dice back.
+  if (mp?.active && (!c.onTable || c.short)) mp.sendNoroll();
   if (!c.onTable || c.short) { say(c.onTable ? 'No roll. Give it a little more next time.' : 'No roll. Dice off the table.', 'stick'); await stickReturnDice(); phase = 'betting'; updateHud(); updateSetUI(); return; }
+  if (mp?.active) { mp.sendResult(readDie(dice[0].body), readDie(dice[1].body), diceFrame()); return; } // host decides; everyone (incl. us) resolves on its 'roll' message
   await resolveRoll(readDie(dice[0].body), readDie(dice[1].body));
 }
 
@@ -444,6 +454,7 @@ function keyForArea(id) {
 }
 // The dealer counts the chips aloud and moves them to the bet spots.
 async function dealerPlace(bets, label, opts = {}) {
+  if (mp?.active && mp.mySeat() === null) { toast('Pick a seat first (👥 Table)'); return false; }
   const total = Object.values(bets).reduce((a, b) => a + b, 0);
   for (const [k, v] of Object.entries(bets)) { const c = game.canBet(k, v); if (!c.ok) { say(c.reason, 'dealer'); toast(c.reason); return false; } }
   if (total > game.bank + 1e-9) { toast('Not enough chips'); return false; }
@@ -682,7 +693,9 @@ function showRollBanner(r) { const el = $('#roll'); el.textContent = `${r.d1} + 
 const hudPanel = new Panel(0.56, 0.36); hudPanel.mesh.visible = false; tableRoot.add(hudPanel.mesh);
 hudPanel.mesh.position.set(-1.62, 1.25, 0.95); hudPanel.mesh.rotation.set(-0.3, 0.75, 0.15);
 let placing = false;
+function mpPush() { if (!mp?.active) return; const sig = `${game.bank}|${JSON.stringify(game.bets)}`; if (sig === lastSig) return; lastSig = sig; mp.sendState({ bank: game.bank, onTable: game.onTable, bets: { ...game.bets } }); }
 function updateHud() {
+  mpPush();
   $('#bank').textContent = money(available());
   $('#ontable').textContent = money(game.onTable);
   $('#point').textContent = game.point ? game.point : 'OFF';
@@ -1074,11 +1087,42 @@ renderer.setAnimationLoop((t, frame) => {
   }
   renderer.render(scene, camera);
 });
+function clearBets() { for (const k of Object.keys(game.bets)) { game.bank = Math.round((game.bank + game.bets[k]) * 100) / 100; delete game.bets[k]; } returnPile(); syncBets(); }
+mp = initMP({ THREE, tableRoot, $, textSprite, money: (v) => money(v), BET_LABEL, toast: (m) => toast(m), railY: L.RAIL_Y, hooks: {
+  joined() { clearBets(); lastSig = ''; phase = 'betting'; setDiceAtSpot(); updateHud(); },
+  welcome(m) { try { sessionStorage.setItem('vc.table', JSON.stringify({ code: m.code, name: mp.name || $('#mpName').value || 'Player', host: mp.isHost })); } catch {} game.point = m.point || null; lastSig = ''; syncBets(); updateHud(); toast(`Joined table ${m.code}. Pick a seat in 👥 Table.`); },
+  seats() { updateSetUI(); updateHud(); },
+  throwStart() { if (isShooter()) return; phase = 'watching'; watchTarget = null; diceAtSpot = false; dice.forEach(({ body }) => { body.type = CANNON.Body.KINEMATIC; body.velocity.setZero(); body.angularVelocity.setZero(); }); updateSetUI(); updateHud(); },
+  dice(p) { watchTarget = p; },
+  async noroll() { if (phase !== 'watching') return; say('No roll.', 'stick'); await stickReturnDice(); phase = 'betting'; updateHud(); updateSetUI(); },
+  async roll(m) {
+    if (m.seq <= lastSeq) return; lastSeq = m.seq;
+    if (m.p) dice.forEach(({ body, mesh }, i) => { const t = m.p[i]; body.type = CANNON.Body.KINEMATIC; body.position.set(t[0], t[1], t[2]); body.quaternion.set(t[3], t[4], t[5], t[6]); mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); });
+    watchTarget = null; await resolveRoll(m.d1, m.d2); const who = mp.seats.find((x) => x.pid === m.shooter); if (m.pointEvent === 'sevenOut' && who) toast(`${m.shooter === mp.pid ? 'You have' : who.name + ' has'} the dice`);
+  },
+  left() { try { sessionStorage.removeItem('vc.table'); } catch {} clearBets(); game.point = null; phase = 'betting'; watchTarget = null; setDiceAtSpot(); updateHud(); },
+} });
 setDiceAtSpot(); syncBets(); rebuildPile(); updateHud();
+// ---- multiplayer dialog
+{ const nm = $('#mpName'); try { nm.value = localStorage.getItem('visionCraps.name') || ''; } catch {}
+  const name = () => { const v = nm.value.trim() || 'Player'; try { localStorage.setItem('visionCraps.name', v); } catch {} return v; };
+  const err = (e) => { $('#mpStatus').textContent = e.message || String(e); toast(e.message || String(e)); };
+  $('#btnTable').onclick = () => { $('#mp').hidden = !$('#mp').hidden; mp.show(); };
+  $('#mpClose').onclick = () => { $('#mp').hidden = true; };
+  $('#mpCreate').onclick = () => { $('#mpStatus').textContent = 'Creating table…'; mp.create(name()).catch(err); };
+  $('#mpJoin').onclick = () => { $('#mpStatus').textContent = 'Joining…'; mp.join($('#mpCodeIn').value, name()).catch(err); };
+  $('#mpLeave').onclick = () => mp.leave();
+  $('#mpCopy').onclick = () => { $('#mpLink').select(); try { navigator.clipboard.writeText($('#mpLink').value); } catch {} toast('Invite link copied'); };
+  mp.hooks = null; const saved = (() => { try { return JSON.parse(sessionStorage.getItem('vc.table')); } catch { return null; } })();
+  const q0 = new URLSearchParams(location.search).get('table');
+  if (saved && !q0 && saved.code && !saved.host) setTimeout(() => mp.join(saved.code, saved.name).catch(() => { try { sessionStorage.removeItem('vc.table'); } catch {} }), 500); // reload = reconnect, seat held 60 s
+  const q = new URLSearchParams(location.search).get('table'); if (q) { $('#mp').hidden = false; $('#mpCodeIn').value = q.toUpperCase(); $('#mpStatus').textContent = 'Enter your name and tap Join.'; }
+}
 say('', 'stick');
 
 // test hooks (used by the headless test; harmless otherwise)
 window.__craps = {
+  get mp() { return mp; }, forceMP: (d1, d2) => { if (!isShooter() || phase !== 'betting') return false; phase = 'rolling'; diceAtSpot = false; mp.sendThrow(); mp.sendResult(d1, d2, diceFrame()); phase = 'resolving'; return true; }, get lastSeq() { return lastSeq; },
   game, get phase() { return phase; }, get pile() { return pile; }, get mode() { return mode; }, set speed(v) { speed = v; }, get history() { return history; }, get lastRoll() { return lastRoll; },
   addToPile, handleVoice, autoRoll, toggleMic,
   rollWith: async (d1, d2) => { if (phase !== 'betting') return false; phase = 'forced'; dice.forEach(({ body }, i) => { body.type = CANNON.Body.KINEMATIC; body.position.set(1.15 + i * 0.05, L.FELT_Y + DIE / 2, 0.05 * i); const q = quatForTop(i ? d2 : d1, i); body.quaternion.set(q.x, q.y, q.z, q.w); });

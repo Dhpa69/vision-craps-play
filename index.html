@@ -6,7 +6,8 @@
 <title>Vision Craps — play money</title>
 <meta name="description" content="Play-money craps table for Apple Vision Pro (WebXR) and any browser.">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=2.0">
+<link rel="stylesheet" href="style.css?v=2.1">
+<script src="vendor/peerjs.min.js"></script>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/", "cannon-es": "./vendor/cannon-es.js" } }
 </script>
@@ -21,6 +22,7 @@
     <span id="ver"></span>
     <div class="spacer"></div>
     <button id="btnXR" hidden>🥽 Enter Vision Pro mode</button>
+    <button id="btnTable" class="ghost" title="Play with friends">👥 Table</button>
     <button id="btnSound" class="ghost" title="Crowd sound on/off">🔊</button>
     <button id="btnHelp" class="ghost" title="How to play">?</button>
     <button id="btnReset" class="ghost" title="Start over with $1,000">New $1,000</button>
@@ -29,6 +31,15 @@
   <div id="pile"></div>
   <div id="turn">🎲 Your turn — tap a die to set it, then drag &amp; flick at the far wall</div>
   <div id="net"></div>
+  <section id="mp" hidden>
+    <button id="mpClose" class="ghost x">✕</button><h3>👥 Play with friends</h3>
+    <div id="mpLobby"><input id="mpName" placeholder="Your name" maxlength="14" autocomplete="off">
+      <button id="mpCreate">Create a table</button>
+      <div class="or">or join one</div><div class="row"><input id="mpCodeIn" placeholder="Code, e.g. KQMR" maxlength="4" autocomplete="off"><button id="mpJoin">Join</button></div></div>
+    <div id="mpTable" hidden><div>Table code <b id="mpCode"></b></div><div class="row"><input id="mpLink" readonly><button id="mpCopy">Copy invite</button></div>
+      <div class="sub">Pick a seat (you must sit to bet):</div><div id="mpSeats"></div><button id="mpLeave" class="ghost">Leave table</button></div>
+    <small id="mpStatus"></small>
+  </section>
   <section id="setbar" hidden>
     <div class="row"><span class="lbl">Die 1</span><button data-die="0" data-act="top" title="Change top face"></button><button data-die="0" data-act="turn" class="ghost">⟳</button>
       <span class="lbl">Die 2</span><button data-die="1" data-act="top" title="Change top face"></button><button data-die="1" data-act="turn" class="ghost">⟳</button></div>
@@ -53,6 +64,6 @@
   <div id="voiceNote"></div>
 </div>
 <noscript>This game needs JavaScript.</noscript>
-<script type="module" src="js/main.js?v=2.0"></script>
+<script type="module" src="js/main.js?v=2.1"></script>
 </body>
 </html>

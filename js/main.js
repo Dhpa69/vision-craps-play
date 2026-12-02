@@ -1109,7 +1109,7 @@ window.__craps = {
   newGrab: (src) => new Grab(src), toWorld: (x, y, z) => tableRoot.localToWorld(new THREE.Vector3(x, y, z)), toLocal: (v) => toLocal(v),
   dieWorld: (i) => dice[i].mesh.getWorldPosition(new THREE.Vector3()),
   setCur: (arr) => arr.forEach((d, i) => (curSet[i] = d.slice())),
-  readSets: () => dice.map(({ body }) => readSet(body)), cycleTop, turnDie, applyPreset, stickReturnDice, crowd: Crowd,
+  readSets: () => dice.map(({ body }) => readSet(body)), cycleTop, turnDie, applyPreset, stickReturnDice: async () => { await stickReturnDice(); phase = 'betting'; updateHud(); updateSetUI(); }, crowd: Crowd,
   screenOfDie: (i) => { const v = dice[i].mesh.getWorldPosition(new THREE.Vector3()).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
   scatterDice: (pts) => { dice.forEach(({ body }, i) => { body.type = CANNON.Body.KINEMATIC; body.position.set(pts[i][0], L.FELT_Y + DIE / 2, pts[i][1]); }); diceAtSpot = false; phase = 'resolving'; updateSetUI(); },
   placeTable: (x, z, yawDeg) => { tableRoot.position.set(x, 0, z); tableRoot.rotation.set(0, 0, 0); tableRoot.updateMatrixWorld(); if (yawDeg) rotateTable(THREE.MathUtils.degToRad(yawDeg)); tableRoot.updateMatrixWorld(); return { x: tableRoot.position.x, z: tableRoot.position.z, yaw: tableRoot.rotation.y }; },

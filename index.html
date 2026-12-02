@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vision Craps — play money</title>
+<meta name="description" content="Play-money craps table for Apple Vision Pro (WebXR) and any browser.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/", "cannon-es": "./vendor/cannon-es.js" } }
+</script>
+</head>
+<body>
+<div id="xrOverlay">
+  <header id="top">
+    <div class="stat"><span>Bank</span><b id="bank">$1,000</b></div>
+    <div class="stat"><span>On table</span><b id="ontable">$0</b></div>
+    <div class="stat"><span>Point</span><b id="point">OFF</b></div>
+    <div id="roll" class="stat dice"></div>
+    <div class="spacer"></div>
+    <button id="btnXR" hidden>🥽 Enter Vision Pro mode</button>
+    <button id="btnHelp" class="ghost" title="How to play">?</button>
+    <button id="btnReset" class="ghost" title="Start over with $1,000">New $1,000</button>
+  </header>
+  <div id="callout"></div>
+  <div id="pile"></div>
+  <div id="turn">🎲 Your turn — grab the dice and throw them at the far wall</div>
+  <div id="net"></div>
+  <section id="guide" hidden><div class="dots"></div><h3></h3><p></p><div class="gbtns"><button id="guideSkip" class="ghost">Skip</button><button id="guideNext">Next</button></div></section>
+  <div id="heard"></div>
+  <div id="toast"></div>
+  <section id="prompt" hidden><h3></h3><p></p><div class="opts"></div></section>
+  <section id="betpanel" hidden>
+    <div class="chips">
+      <button data-chip="1" class="chip c1">1</button><button data-chip="5" class="chip c5">5</button><button data-chip="25" class="chip c25 sel">25</button><button data-chip="100" class="chip c100">100</button><button data-chip="500" class="chip c500">500</button>
+    </div>
+    <div class="bets">
+      <button data-bet="pass">Pass / Odds</button><button data-bet="dontPass">Don't Pass</button><button data-bet="come">Come</button><button data-bet="dontComeBar">Don't Come</button><button data-bet="field">Field</button>
+      <button data-bet="place4">4</button><button data-bet="place5">5</button><button data-bet="place6">6</button><button data-bet="place8">8</button><button data-bet="place9">9</button><button data-bet="place10">10</button>
+      <button data-bet="hard4">Hard 4</button><button data-bet="hard6">Hard 6</button><button data-bet="hard8">Hard 8</button><button data-bet="hard10">Hard 10</button>
+      <button data-bet="any7">Any 7</button><button data-bet="anyCraps">Any Craps</button><button data-bet="big6">Big 6</button><button data-bet="big8">Big 8</button>
+    </div>
+    <form id="typeForm"><input id="typeBet" placeholder="Type a bet: “25 on the pass line”, “12 six and eight”" autocomplete="off"><button>Bet</button></form>
+  </section>
+  <footer id="bottom">
+    <button id="btnPanel" class="ghost">☰ Bet panel</button>
+    <button id="btnMic">🎤 Talk to dealer</button>
+    <button id="btnRoll" class="big">🎲 Roll</button>
+  </footer>
+  <div id="voiceNote"></div>
+</div>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

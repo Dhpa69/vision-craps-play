@@ -3,6 +3,8 @@ import { HostTable, PROTOCOL, SEATS } from './table.js?v=2.1';
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const SEAT_POS = [[1.0, 1.28], [0.2, 1.28], [-0.62, 1.28], [-1.4, -1.3], [-0.43, -1.3], [0.52, -1.3]]; // table-local x,z; index = clockwise order
 const COLORS = [0x2f6fb3, 0x2f9e5b, 0xb36f2f, 0x8a3fb3, 0xb33f6f, 0x3fb3b0];
+// Signaling server: PeerJS public cloud by default; ?peer=host:port picks another PeerJS server (tests / self-hosting)
+const pq = new URLSearchParams(location.search).get('peer'); const PEER_OPTS = pq ? { host: pq.split(':')[0], port: +pq.split(':')[1] || 9000, path: '/', secure: false } : {};
 const rid = () => Math.random().toString(36).slice(2, 10);
 export function initMP(api) {
   const { THREE, tableRoot, $, textSprite, money, BET_LABEL, toast, railY } = api;
@@ -30,7 +32,7 @@ export function initMP(api) {
   }
   function startTable(code, name) {
     return new Promise((resolve, reject) => {
-      peer = new window.Peer('vcraps-' + code, { debug: 0 });
+      peer = new window.Peer('vcraps-' + code, { debug: 0, ...PEER_OPTS });
       peer.on('open', () => {
         table = new HostTable({ code, send: sendTo }); mp.active = mp.isHost = true; mp.pid = myPid(); mp.code = code; left = false;
         peer.on('connection', (conn) => {
@@ -71,7 +73,7 @@ export function initMP(api) {
   }
   mp.join = (code, name) => new Promise((resolve, reject) => {
     mp.leave(true); code = String(code || '').trim().toUpperCase(); mp.pid = myPid(); mp.code = code; left = false; mp.name = name;
-    peer = new window.Peer({ debug: 0 });
+    peer = new window.Peer({ debug: 0, ...PEER_OPTS });
     peer.on('open', () => { mp.active = true; mp.isHost = false; connect(code, name, () => { api.hooks.joined(); show(); resolve(); }, (e) => { mp.leave(true); reject(e); }); });
     peer.on('error', (e) => { if (e.type === 'peer-unavailable') { if (!mp.active || !hostConn?.open) { mp.leave(true); reject(new Error('No table with code ' + code)); } } else if (!mp.active) reject(e); });
     peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
@@ -124,7 +126,7 @@ export function initMP(api) {
     $('#mpLobby').hidden = mp.active; $('#mpTable').hidden = !mp.active;
     $('#btnTable').textContent = mp.active ? `👥 ${mp.code}` : '👥 Table';
     if (!mp.active) return;
-    $('#mpCode').textContent = mp.code; const link = `${location.origin}${location.pathname}?table=${mp.code}`; $('#mpLink').value = link;
+    $('#mpCode').textContent = mp.code; const link = `${location.origin}${location.pathname}?table=${mp.code}${pq ? "&peer=" + pq : ""}`; $('#mpLink').value = link;
     box.innerHTML = '';
     for (let i = 0; i < SEATS; i++) { const s = mp.seats[i]; const b = document.createElement('button'); const mine = s?.pid === mp.pid;
       b.textContent = s?.pid ? `${i + 1}: ${mine ? 'You' : s.name}${s.connected ? '' : ' (away)'}${s.pid === mp.shooter ? ' 🎲' : ''}` : `${i + 1}: open`; b.disabled = !!s?.pid && !mine; b.className = mine ? 'me' : ''; b.dataset.seat = i;

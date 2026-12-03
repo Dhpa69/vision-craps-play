@@ -33,6 +33,8 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.8;
 renderer.xr.enabled = true;
+const LITE = new URLSearchParams(location.search).has('lite'); // ?lite=1: cheap rendering (tests / slow devices)
+if (LITE) { renderer.setPixelRatio(0.4); renderer.shadowMap.enabled = false; }
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const BG = new THREE.Color(0x120d0b);
